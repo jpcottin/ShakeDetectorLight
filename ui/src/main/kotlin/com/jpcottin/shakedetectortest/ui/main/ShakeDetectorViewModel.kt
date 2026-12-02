@@ -7,14 +7,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingCommand
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 
 /** How long a detected shake stays on screen after the last shaking sensor reading. */
 const val SHAKE_HOLD_MS = 1000L
+
+/** How long the sensor stays subscribed after the screen stops collecting, to ride out a rotation. */
+const val SENSOR_STOP_TIMEOUT_MS = 5_000L
 
 /** Everything [ShakeDetectorContent] needs to render. */
 data class ShakeUiState(
@@ -75,8 +87,10 @@ internal fun ShakeUiState.reduce(acceleration: Float, now: Long): ShakeUiState {
 /**
  * Turns the raw accelerometer stream into [ShakeUiState].
  *
- * The sensor is only subscribed while the UI is collecting (see
- * [SharingStarted.WhileSubscribed]), so backgrounding the app releases it.
+ * The sensor is only subscribed while the UI is collecting, and released
+ * [SENSOR_STOP_TIMEOUT_MS] after it stops (as [SharingStarted.WhileSubscribed] would), so
+ * backgrounding the app releases it. A sensor that could not be read is released as soon as the
+ * screen goes away instead, so coming back, however quickly, tries it again.
  */
 class ShakeDetectorViewModel(
   accelerometer: Accelerometer,
@@ -87,15 +101,43 @@ class ShakeDetectorViewModel(
   // and re-subscribed: a fold inside the flow would restart from the idle seed on every return.
   private var latest = ShakeUiState(isSensorAvailable = accelerometer.isAvailable)
 
+  /** The last subscription failed: its flow has ended and only a restart can read the sensor. */
+  private val readFailed = MutableStateFlow(false)
+
+  /**
+   * [SharingStarted.WhileSubscribed] with [SENSOR_STOP_TIMEOUT_MS], except that a failed read
+   * stops at once when the last collector leaves: an ended flow is only restarted after a stop,
+   * so waiting out the timeout would leave a quick return stuck on the failure.
+   */
+  @OptIn(ExperimentalCoroutinesApi::class)
+  private val whileOnScreen = SharingStarted { subscriptionCount ->
+    subscriptionCount
+      .combine(readFailed) { collectors, failed -> collectors to failed }
+      .transformLatest { (collectors, failed) ->
+        if (collectors > 0) {
+          emit(SharingCommand.START)
+        } else {
+          if (!failed) delay(SENSOR_STOP_TIMEOUT_MS)
+          emit(SharingCommand.STOP)
+        }
+      }
+      .dropWhile { it == SharingCommand.STOP }
+      .distinctUntilChanged()
+  }
+
   val uiState: StateFlow<ShakeUiState> =
     accelerometer.magnitude
+      .onStart { readFailed.value = false }
       .map { reading -> latest.reduce(acceleration = reading, now = elapsedRealtimeMs()).also { latest = it } }
       // A sensor that could not be subscribed shows as unreadable rather than as a frozen
       // reading, and not as missing either: the device does have one.
-      .catch { emit(latest.copy(isSensorAvailable = false, sensorReadFailed = true).also { latest = it }) }
+      .catch {
+        emit(latest.copy(isSensorAvailable = false, sensorReadFailed = true).also { latest = it })
+        readFailed.value = true
+      }
       .stateIn(
         scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+        started = whileOnScreen,
         initialValue = latest,
       )
 
