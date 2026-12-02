@@ -301,7 +301,7 @@ android run --apks=app/build/outputs/apk/debug/app-debug.apk         # deploy
 - **[Material 3](https://developer.android.com/develop/ui/compose/designsystems/material3)** — theming (dynamic color on Android 12+, light/dark themes) and typography.
 - **[Navigation 3](https://developer.android.com/guide/navigation/navigation-3)** — the new Compose-native navigation library (`NavDisplay` + a type-safe, serializable back stack).
 - **[SensorManager](https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion)** — raw `TYPE_ACCELEROMETER` events; the shake magnitude is `sqrt(x² + y² + z²)`. `AccelerometerDataSource` exposes the sensor as a cold `Flow` built with `callbackFlow`, so the listener is registered on collection (at `SENSOR_DELAY_GAME`, about 50 Hz, fast enough to catch the peak of a quick flick) and unregistered in `awaitClose`; a registration that fails closes the flow, which the screen reports as a sensor that could not be read (not as a missing one). The data source implements a small `Accelerometer` interface, which is what the ViewModel depends on, so its JVM tests feed it readings directly.
-- **[ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel) + `StateFlow`** — `ShakeDetectorViewModel` turns the raw stream into a `ShakeUiState`. `stateIn(WhileSubscribed(5_000))` plus `collectAsStateWithLifecycle()` means the accelerometer is only subscribed while the UI is actually visible: backgrounding the app releases the sensor instead of draining the battery. Verified with `adb shell dumpsys sensorservice`, which logs the matching `+`/`−` registration pair.
+- **[ViewModel](https://developer.android.com/topic/libraries/architecture/viewmodel) + `StateFlow`** — `ShakeDetectorViewModel` turns the raw stream into a `ShakeUiState`. `stateIn` with a `WhileSubscribed(5_000)`-style start plus `collectAsStateWithLifecycle()` means the accelerometer is only subscribed while the UI is actually visible: backgrounding the app releases the sensor instead of draining the battery. A sensor that could not be read is released as soon as the screen goes away, so coming back retries it at once. Verified with `adb shell dumpsys sensorservice`, which logs the matching `+`/`−` registration pair.
 - **[Vibrator / VibratorManager](https://developer.android.com/reference/android/os/VibratorManager)** — haptic feedback on shake detection, with API-level-aware fallbacks down to `minSdk 24`.
 - **Edge-to-edge** — `enableEdgeToEdge()` + `safeDrawingPadding()`.
 
@@ -357,10 +357,11 @@ lightbuild test "ui:hostTest"
   count survives that release and the next subscription, a shake read first
   thing on return from the background counts, a failed registration
   reads as an unreadable sensor rather than a missing one, leaving and coming
-  back (past the stop timeout) subscribes it again as the screen promises, and a device without an accelerometer starts that
+  back subscribes it again as the screen promises (whether past the stop timeout
+  or straight away), and a device without an accelerometer starts that
   way. The 5-second unsubscribe timeout runs on virtual time, so nothing sleeps.
 
-31 unit tests total.
+32 unit tests total.
 
 ### UI tests (`ui/src/androidTest`)
 

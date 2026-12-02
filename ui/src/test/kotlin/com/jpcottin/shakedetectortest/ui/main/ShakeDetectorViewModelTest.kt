@@ -207,6 +207,44 @@ class ShakeDetectorViewModelTest {
     }
 
   @Test
+  fun `coming straight back retries a sensor that could not be read`() =
+    runTest(dispatcher) {
+      val readings = MutableSharedFlow<Float>()
+      var subscriptions = 0
+      val sensor =
+        object : Accelerometer {
+          override val isAvailable = true
+          override val magnitude: Flow<Float> = flow {
+            if (++subscriptions == 1) {
+              throw IllegalStateException("accelerometer listener registration failed")
+            }
+            emitAll(readings)
+          }
+        }
+      val viewModel = ShakeDetectorViewModel(sensor) { now }
+
+      val firstVisit = launch { viewModel.uiState.collect() }
+      runCurrent()
+      assertTrue(viewModel.uiState.value.sensorReadFailed)
+
+      // Leave and come back well inside the stop timeout, as a rotation or a quick app switch does.
+      firstVisit.cancel()
+      advanceTimeBy(100)
+      runCurrent()
+      val secondVisit = launch { viewModel.uiState.collect() }
+      runCurrent()
+      readings.emit(9.81f)
+      runCurrent()
+
+      val state = viewModel.uiState.value
+      assertEquals(2, subscriptions)
+      assertTrue(state.isSensorAvailable)
+      assertFalse(state.sensorReadFailed)
+      assertEquals(9.81f, state.acceleration, 0.001f)
+      secondVisit.cancel()
+    }
+
+  @Test
   fun `a device without an accelerometer starts without one`() =
     runTest(dispatcher) {
       val viewModel = ShakeDetectorViewModel(FakeAccelerometer(isAvailable = false)) { now }
