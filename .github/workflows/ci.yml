@@ -44,15 +44,18 @@ jobs:
           lightbuild --version
 
       # Every target is named, and `lightbuild`'s exit code is the verdict: a
-      # compile error, a failing test or an unknown target fails the step.
+      # compile error, a failing test or an unknown target fails the step. Each
+      # call goes through lightbuild-retry.sh, which tries again only when a
+      # dependency or plugin download failed (the plugin portal times out now
+      # and then on hosted runners); any other failure is returned at once.
       - name: Build all modules
         run: |
-          lightbuild --plain build "ui"
-          lightbuild --plain build "ui:deviceTest"
-          lightbuild --plain build "app:app-debug.apk"
+          bash .github/scripts/lightbuild-retry.sh --plain build "ui"
+          bash .github/scripts/lightbuild-retry.sh --plain build "ui:deviceTest"
+          bash .github/scripts/lightbuild-retry.sh --plain build "app:app-debug.apk"
 
       - name: Run unit tests
-        run: lightbuild --plain test "ui:hostTest"
+        run: bash .github/scripts/lightbuild-retry.sh --plain test "ui:hostTest"
 
       - name: Upload unit test results
         if: always()
@@ -99,7 +102,7 @@ jobs:
       # Guards the release configuration the same way the Gradle projects
       # guard their R8 setup with assembleRelease.
       - name: Build release APK
-        run: lightbuild --plain build "app:app-release.apk"
+        run: bash .github/scripts/lightbuild-retry.sh --plain build "app:app-release.apk"
 
       - name: Upload release APK
         uses: actions/upload-artifact@v7
@@ -198,8 +201,8 @@ jobs:
       # below (the shake journey installs the debug APK).
       - name: Build test APK with Lightbuild
         run: |
-          lightbuild --plain build "ui:deviceTest"
-          lightbuild --plain build "app:app-debug.apk"
+          bash .github/scripts/lightbuild-retry.sh --plain build "ui:deviceTest"
+          bash .github/scripts/lightbuild-retry.sh --plain build "app:app-debug.apk"
 
       # -gpu auto lets the emulator pick its renderer (the software fallback on
       # a GPU-less runner); the API 37.2 legs also try lavapipe explicitly. The
@@ -339,7 +342,7 @@ jobs:
 
       # The shake journey below installs the debug APK.
       - name: Build with Lightbuild
-        run: lightbuild --plain build "app:app-debug.apk"
+        run: bash .github/scripts/lightbuild-retry.sh --plain build "app:app-debug.apk"
 
       - name: Start emulator with the CLI
         timeout-minutes: 15
@@ -369,7 +372,7 @@ jobs:
         run: cat "$HOME/.android/$DEVICE/emulator.log" 2>/dev/null || echo "(no emulator.log)"
 
       - name: Run instrumented tests through Lightbuild
-        run: lightbuild --plain test "ui:deviceTest"
+        run: bash .github/scripts/lightbuild-retry.sh --plain test "ui:deviceTest"
 
       # The shake journey (.github/scripts/shake-journey.sh, a deterministic
       # translation of docs/journeys/shake-journey-emulator.xml) reuses the
@@ -430,8 +433,8 @@ jobs:
       # below (the shake journey installs the debug APK).
       - name: Build with Lightbuild
         run: |
-          lightbuild --plain build "ui:deviceTest"
-          lightbuild --plain build "app:app-debug.apk"
+          bash .github/scripts/lightbuild-retry.sh --plain build "ui:deviceTest"
+          bash .github/scripts/lightbuild-retry.sh --plain build "app:app-debug.apk"
 
       # Shared setup: KVM, cmdline-tools, ps16k image + AVD, the preview
       # emulator package, libpulse, and the console auth token.
@@ -543,7 +546,7 @@ jobs:
 
       # This job installs app-debug.apk.
       - name: Build debug APK with Lightbuild
-        run: lightbuild --plain build "app:app-debug.apk"
+        run: bash .github/scripts/lightbuild-retry.sh --plain build "app:app-debug.apk"
 
       - name: Set up Android Emulator Preview
         uses: ./.github/actions/preview-emulator
@@ -797,7 +800,7 @@ jobs:
 
       # This job installs app-debug.apk.
       - name: Build debug APK with Lightbuild
-        run: lightbuild --plain build "app:app-debug.apk"
+        run: bash .github/scripts/lightbuild-retry.sh --plain build "app:app-debug.apk"
 
       - name: Install canary emulator and API 37.0 ps16k image with the CLI
         run: |

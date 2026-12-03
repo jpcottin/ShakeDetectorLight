@@ -429,7 +429,11 @@ the scheduled run is a daily check that the alpha toolchain still installs and
 builds cleanly on a stock Ubuntu runner — the Android CLI updates itself
 between commits, and without the schedule a behaviour change like the exit
 codes above would only show up on the next push. (GitHub pauses scheduled
-workflows after 60 days without repository activity.)
+workflows after 60 days without repository activity.) Each `lightbuild` build
+and test goes through `.github/scripts/lightbuild-retry.sh`, which tries again
+(three attempts in all) only when a dependency or plugin download timed out;
+the verdict is still the exit code, so a compile error or a failing test fails
+at once.
 
 ### Core jobs
 
