@@ -45,9 +45,10 @@ jobs:
 
       # Every target is named, and `lightbuild`'s exit code is the verdict: a
       # compile error, a failing test or an unknown target fails the step. Each
-      # call goes through lightbuild-retry.sh, which tries again only when a
-      # dependency or plugin download failed (the plugin portal times out now
-      # and then on hosted runners); any other failure is returned at once.
+      # call goes through lightbuild-retry.sh, which tries again, with a growing
+      # wait, only when a dependency or plugin download failed (the plugin portal
+      # and Maven Central time out, rate-limit or briefly miss an artifact on
+      # hosted runners); any other failure is returned at once.
       - name: Build all modules
         run: |
           bash .github/scripts/lightbuild-retry.sh --plain build "ui"
