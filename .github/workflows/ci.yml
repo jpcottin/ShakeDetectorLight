@@ -27,6 +27,21 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      # The Gradle distribution Lightbuild runs on, the Gradle module cache (plugins and build
+      # logic) and the Lightbuild Maven cache. With them restored the build resolves nothing from
+      # the plugin portal or Maven Central, so a registry outage no longer fails it. This job saves
+      # them; the others only restore.
+      - name: Restore the dependency caches
+        id: deps-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
+
       - name: Install Android CLI
         run: |
           curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
@@ -57,6 +72,23 @@ jobs:
 
       - name: Run unit tests
         run: bash .github/scripts/lightbuild-retry.sh --plain test "ui:hostTest"
+
+      # Saved once per dependency set (the key hashes the pinned resolution). The release APK is
+      # built first so the cache also holds R8 and the release-only dependencies the other jobs
+      # need; on a cache hit both steps are skipped.
+      - name: Resolve the release build's dependencies for the cache
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        run: bash .github/scripts/lightbuild-retry.sh --plain build "app:app-release.apk"
+
+      - name: Save the dependency caches
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
       - name: Upload unit test results
         if: always()
@@ -89,6 +121,16 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+
+      - name: Restore the dependency caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
 
       - name: Install Android CLI
         run: |
@@ -167,6 +209,16 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+
+      - name: Restore the dependency caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
 
       - name: Enable KVM
         run: |
@@ -271,6 +323,16 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+
+      - name: Restore the dependency caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
 
       - name: Enable KVM
         run: |
@@ -420,6 +482,16 @@ jobs:
           java-version: '17'
           distribution: temurin
 
+      - name: Restore the dependency caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
+
       - name: Install Android CLI
         run: |
           curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
@@ -534,6 +606,16 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+
+      - name: Restore the dependency caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
 
       - name: Install Android CLI
         run: |
@@ -782,6 +864,16 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
+
+      - name: Restore the dependency caches
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+            ~/.lightbuild/m2-cache
+          key: lightbuild-deps-${{ hashFiles('project.lightbuild.yaml', '*/lightbuild.yaml', '*/resolved.deps') }}
+          restore-keys: lightbuild-deps-
 
       - name: Enable KVM
         run: |
