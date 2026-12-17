@@ -431,9 +431,12 @@ between commits, and without the schedule a behaviour change like the exit
 codes above would only show up on the next push. (GitHub pauses scheduled
 workflows after 60 days without repository activity.) Each `lightbuild` build
 and test goes through `.github/scripts/lightbuild-retry.sh`, which tries again
-(three attempts in all) only when a dependency or plugin download timed out;
-the verdict is still the exit code, so a compile error or a failing test fails
-at once.
+(four attempts, with growing waits) only when a dependency or plugin download
+failed; the verdict is still the exit code, so a compile error or a failing test
+fails at once. Every job also restores a cache of the Gradle distribution
+Lightbuild runs on, the Gradle module cache and the Lightbuild Maven cache,
+keyed on the pinned resolution and saved by the build job, so a warm build
+resolves nothing from the plugin portal or Maven Central.
 
 ### Core jobs
 
